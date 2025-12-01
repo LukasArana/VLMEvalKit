@@ -81,6 +81,7 @@ def infer_data_api(model, work_dir, model_name, dataset, index_set=None, api_npr
 
 
 def infer_data(model, model_name, work_dir, dataset, out_file, verbose=False, api_nproc=4, use_vllm=False):
+    use_vllm = False
     dataset_name = dataset.dataset_name
     prev_file = f'{work_dir}/{model_name}_{dataset_name}_PREV.pkl'
     res = load(prev_file) if osp.exists(prev_file) else {}
@@ -148,12 +149,10 @@ def infer_data(model, model_name, work_dir, dataset, out_file, verbose=False, ap
         idx = data.iloc[i]['index']
         if idx in res:
             continue
-
         if hasattr(model, 'use_custom_prompt') and model.use_custom_prompt(dataset_name):
             struct = model.build_prompt(data.iloc[i], dataset=dataset_name)
         else:
             struct = dataset.build_prompt(data.iloc[i])
-
         # If `SKIP_ERR` flag is set, the model will skip the generation if error is encountered
         if os.environ.get('SKIP_ERR', False) == '1':
             FAIL_MSG = 'Failed to obtain answer'
@@ -187,12 +186,10 @@ def infer_data_job(
     dataset_name = dataset.dataset_name
     # 使用环境变量控制的文件格式
     result_file = get_pred_file_path(work_dir, model_name, dataset_name, use_env_format=True)
-
     prev_file = f'{work_dir}/{model_name}_{dataset_name}_PREV.pkl'
     if osp.exists(result_file):
         if rank == 0:
             data = load(result_file)
-            # breakpoint()
             results = {k: v for k, v in zip(data['index'], data['prediction'])}
             if not ignore_failed:
                 results = {k: v for k, v in results.items() if FAIL_MSG not in str(v)}

@@ -294,6 +294,7 @@ def DATASET_MODALITY(dataset, *, default: str = 'IMAGE') -> str:
 
 
 def build_dataset(dataset_name, **kwargs):
+    
     for cls in DATASET_CLASSES:
         if dataset_name in supported_video_datasets:
             return supported_video_datasets[dataset_name](**kwargs)

@@ -111,10 +111,13 @@ class Qwen3VLChat(Qwen3VLPromptMixin, BaseModel):
         max_gpu_mem = max(gpu_mems) if gpu_mems != [] else -1
         assert max_gpu_mem > 0
 
-        self.use_vllm = kwargs.get('use_vllm', False)
-        self.use_lmdeploy = kwargs.get('use_lmdeploy', False)
+        self.use_vllm = bool(kwargs.get('use_vllm', False))
+        self.use_lmdeploy = bool(kwargs.get('use_lmdeploy', False))
         self.limit_mm_per_prompt = VLLM_MAX_IMAGE_INPUT_NUM
         os.environ['VLLM_WORKER_MULTIPROC_METHOD'] = 'spawn'
+        print(self.use_lmdeploy)
+        print(self.use_vllm)
+        print(self.use_vllm + self.use_lmdeploy)
         assert self.use_vllm + self.use_lmdeploy <= 1, "You can only set one flag `use_vllm` to True"
         if self.use_vllm:
             if listinstr(['omni'], self.model_path.lower()):
@@ -359,7 +362,6 @@ class Qwen3VLChat(Qwen3VLPromptMixin, BaseModel):
         messages.append({'role': 'user', 'content': self._prepare_content(message, dataset=dataset)})
         if self.verbose:
             print(f'\033[31m{messages}\033[0m')
-
         text = self.processor.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
         if is_omni:
             audios, image_inputs, video_inputs = process_mm_info(messages, use_audio_in_video=self.use_audio_in_video)
@@ -395,9 +397,7 @@ class Qwen3VLChat(Qwen3VLPromptMixin, BaseModel):
             req['mm_processor_kwargs'] = {"use_audio_in_video": self.use_audio_in_video}
         elif video_kwargs is not None:
             req['mm_processor_kwargs'] = video_kwargs
-
-        outputs = self.llm.generate([req], sampling_params=sampling_params)
-
+        outputs = self.llm.generate([req], sampling_params=sampling_params) # req["prompt"] = req["prompt"].replace("<|vision_start|><|image_pad|><|vision_end|>", "")
         for o in outputs:
             generated_text = o.outputs[0].text
 

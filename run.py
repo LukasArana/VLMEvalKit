@@ -84,7 +84,13 @@ def build_dataset_from_config(cfg, dataset_name):
     if hasattr(vlmeval.dataset, cls_name):
         cls = getattr(vlmeval.dataset, cls_name)
         sig = inspect.signature(cls.__init__)
-        valid_params = {k: v for k, v in config.items() if k in sig.parameters}
+       
+       # valid_params = {k: v for k, v in config.items() if k in sig.parameters}
+        if any(p.kind == p.VAR_KEYWORD for p in sig.parameters.values()):
+            valid_params = config
+        else:
+            valid_params = {k: v for k, v in config.items() if k in sig.parameters}
+
         if cls.MODALITY == 'VIDEO':
             if valid_params.get('fps', 0) > 0 and valid_params.get('nframe', 0) > 0:
                 raise ValueError('fps and nframe should not be set at the same time')
@@ -217,10 +223,8 @@ def main():
             logger.warning('--reuse is not set, will not reuse previous (before one day) temporary files')
         else:
             logger.warning('--reuse is set, will reuse the latest prediction & temporary pickle files')
-
     if 'MMEVAL_ROOT' in os.environ:
         args.work_dir = os.environ['MMEVAL_ROOT']
-
     if not use_config:
         for k, v in supported_VLM.items():
             if hasattr(v, 'keywords') and 'retry' in v.keywords and args.retry is not None:
@@ -246,6 +250,7 @@ def main():
             backend='nccl',
             timeout=datetime.timedelta(seconds=int(os.environ.get('DIST_TIMEOUT', 3600)))
         )
+    
 
     for _, model_name in enumerate(args.model):
         model = None
@@ -259,6 +264,9 @@ def main():
         prev_pred_roots = ls(osp.join(args.work_dir, model_name), mode='dir')
         if len(prev_pred_roots) and args.reuse:
             prev_pred_roots.sort()
+        
+        if osp.exists(model_name):
+            pred_root = osp.join(args.work_dir, eval_id)
 
         if not osp.exists(pred_root):
             os.makedirs(pred_root, exist_ok=True)
@@ -269,7 +277,6 @@ def main():
         for _, dataset_name in enumerate(args.data):
             if WORLD_SIZE > 1:
                 dist.barrier()
-
             try:
                 pred_format = get_pred_file_format()
                 result_file_base = f'{model_name}_{dataset_name}.{pred_format}'
@@ -298,7 +305,7 @@ def main():
                     if dataset is None:
                         logger.error(f'Dataset {dataset_name} is not valid, will be skipped. ')
                         continue
-
+                    
                 # Handling Multi-Turn Dataset
                 result_file = osp.join(pred_root, result_file_base)
                 # Reuse the previous prediction file if exists
